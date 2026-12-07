@@ -4,7 +4,7 @@ import { attendance, salaryAdvances, employees } from '@/db/schema';
 import { eq, like, and, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { getRequestContext } from '@cloudflare/next-on-pages';
-import { getAuthSession } from '@/utils/auth';
+import { getAuthSession, isPartnerSession } from '@/utils/auth';
 
 function getEdgeDb() {
     const ctx = getRequestContext();
@@ -14,15 +14,19 @@ function getEdgeDb() {
     return drizzle(dbBinding);
 }
 
-    export async function getMonthlySalaryReport(monthPrefix: string) {
+    export async function getMonthlySalaryReport(monthPrefix: string, targetPartnerId?: string | null) {
         try {
-            const db = getEdgeDb();
             const session = await getAuthSession();
-            const partnerId = session?.partnerId || null;
+            if (!session || isPartnerSession(session)) {
+                return [];
+            }
+
+            const db = getEdgeDb();
+            const partnerId = targetPartnerId || null;
             
             let staffQuery = db.select().from(employees);
             if (partnerId) {
-                staffQuery = staffQuery.where(and(eq(employees.status, 'ACTIVE'), eq(employees.partnerId, partnerId as string))) as any;
+                staffQuery = staffQuery.where(and(eq(employees.status, 'ACTIVE'), eq(employees.partnerId, partnerId))) as any;
             } else {
                 staffQuery = staffQuery.where(and(eq(employees.status, 'ACTIVE'), isNull(employees.partnerId))) as any;
             }
@@ -58,17 +62,20 @@ function getEdgeDb() {
     }
 }
 
-    export async function getEmployeeSalaryDetails(employeeId: string, monthPrefix: string) {
+    export async function getEmployeeSalaryDetails(employeeId: string, monthPrefix: string, targetPartnerId?: string | null) {
         try {
-            const db = getEdgeDb();
             const session = await getAuthSession();
-            const partnerId = session?.partnerId || null;
+            if (!session || isPartnerSession(session)) {
+                return null;
+            }
+
+            const db = getEdgeDb();
             
             let empQueryBuilder = db.select().from(employees);
-            if (partnerId) {
-                empQueryBuilder = empQueryBuilder.where(and(eq(employees.id, employeeId), eq(employees.partnerId, partnerId as string))) as any;
+            if (targetPartnerId) {
+                empQueryBuilder = empQueryBuilder.where(and(eq(employees.id, employeeId), eq(employees.partnerId, targetPartnerId))) as any;
             } else {
-                empQueryBuilder = empQueryBuilder.where(and(eq(employees.id, employeeId), isNull(employees.partnerId))) as any;
+                empQueryBuilder = empQueryBuilder.where(eq(employees.id, employeeId)) as any;
             }
             
             const empQuery = await empQueryBuilder;

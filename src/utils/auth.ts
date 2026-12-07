@@ -30,3 +30,11 @@ export async function getAuthSession() {
     const token = cookieStore.get('auth_token')?.value;
     return await verifyToken(token);
 }
+
+export function isPartnerSession(session: any): boolean {
+    return Boolean(session && (session.role === 'PARTNER' || session.partnerId));
+}
+
+export function isAdminSession(session: any): boolean {
+    return Boolean(session && !isPartnerSession(session) && (session.role === 'ADMIN' || session.role === 'MANAGER'));
+}

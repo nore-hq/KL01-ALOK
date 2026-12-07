@@ -8,7 +8,7 @@ export async function middleware(request: NextRequest) {
     const user = await verifyToken(token);
 
     // Protect all internal CRM routes
-    const protectedRoutes = ['/', '/employees', '/attendance', '/salary', '/billing', '/partners'];
+    const protectedRoutes = ['/', '/employees', '/attendance', '/attendance-list', '/salary', '/billing', '/partners', '/report'];
     const isProtectedRoute = protectedRoutes.some(route =>
         request.nextUrl.pathname === route || request.nextUrl.pathname.startsWith(`${route}/`)
     );
@@ -17,8 +17,15 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(new URL('/login', request.url));
     }
 
-    // Block partners from accessing the partners management page
-    if (request.nextUrl.pathname.startsWith('/partners') && user?.role === 'PARTNER') {
+    const isPartner = user?.role === 'PARTNER' || Boolean(user?.partnerId);
+
+    // Block partners from accessing admin-only, payroll, and billing routes
+    const partnerBlockedRoutes = ['/partners', '/salary', '/billing', '/report'];
+    const isPartnerBlocked = partnerBlockedRoutes.some(route =>
+        request.nextUrl.pathname === route || request.nextUrl.pathname.startsWith(`${route}/`)
+    );
+
+    if (isPartner && isPartnerBlocked) {
         return NextResponse.redirect(new URL('/', request.url));
     }
 

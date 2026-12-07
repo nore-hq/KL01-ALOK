@@ -4,7 +4,7 @@ import { attendance, employees, salaryAdvances } from '@/db/schema';
 import { eq, and, gte, lte, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { getRequestContext } from '@cloudflare/next-on-pages';
-import { getAuthSession } from '@/utils/auth';
+import { getAuthSession, isPartnerSession } from '@/utils/auth';
 
 function getEdgeDb() {
     const ctx = getRequestContext();
@@ -14,15 +14,18 @@ function getEdgeDb() {
     return drizzle(dbBinding);
 }
 
-    export async function getWeeklyAttendanceReport(startDate: string, endDate: string) {
+    export async function getWeeklyAttendanceReport(startDate: string, endDate: string, targetPartnerId?: string | null) {
         try {
             const db = getEdgeDb();
             const session = await getAuthSession();
-            const partnerId = session?.partnerId || null;
+            if (!session) return [];
+
+            const isPartner = isPartnerSession(session);
+            const partnerId = isPartner ? (session.partnerId as string) : (targetPartnerId || null);
 
             let staffQuery = db.select().from(employees);
             if (partnerId) {
-                staffQuery = staffQuery.where(and(eq(employees.status, 'ACTIVE'), eq(employees.partnerId, partnerId as string))) as any;
+                staffQuery = staffQuery.where(and(eq(employees.status, 'ACTIVE'), eq(employees.partnerId, partnerId))) as any;
             } else {
                 staffQuery = staffQuery.where(and(eq(employees.status, 'ACTIVE'), isNull(employees.partnerId))) as any;
             }
@@ -60,8 +63,12 @@ function getEdgeDb() {
                 }
             });
 
+            const safeEmployee = isPartner
+                ? (({ dailySalary: _dailySalary, ...rest }) => rest)(emp)
+                : emp;
+
             return {
-                employee: emp,
+                employee: safeEmployee,
                 records: mergedRecords
             };
         });

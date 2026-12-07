@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { getPartners, createPartner, updatePartner } from '@/app/actions/partners';
-import { Building2, Plus, User, Key, Shield, Edit2, X } from 'lucide-react';
+import { Building2, Plus, User, Key, Shield, Edit2, X, BarChart3, ArrowUpRight } from 'lucide-react';
 
 export default function PartnersPage() {
     const [partners, setPartners] = useState<any[]>([]);
@@ -121,17 +122,19 @@ export default function PartnersPage() {
                     </thead>
                     <tbody className="divide-y divide-gray-100">
                         {loading ? (
-                            <tr><td colSpan={4} className="p-8 text-center text-gray-500">Loading partners...</td></tr>
+                            <tr><td colSpan={5} className="p-8 text-center text-gray-500">Loading partners...</td></tr>
                         ) : partners.length === 0 ? (
-                            <tr><td colSpan={4} className="p-8 text-center text-gray-500">No partner accounts found.</td></tr>
+                            <tr><td colSpan={5} className="p-8 text-center text-gray-500">No partner accounts found.</td></tr>
                         ) : (
                             partners.map((partner: any) => (
                                 <tr key={partner.id} className="hover:bg-gray-50/50 transition-colors">
-                                    <td className="p-5 font-semibold text-gray-900 flex items-center gap-3">
-                                        <div className="h-8 w-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                                            <Building2 className="w-4 h-4" />
-                                        </div>
-                                        {partner.name}
+                                    <td className="p-5 font-semibold text-gray-900">
+                                        <Link href={`/partners/${partner.id}`} className="flex items-center gap-3 group">
+                                            <div className="h-8 w-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center group-hover:bg-[#143d30] group-hover:text-white transition-colors">
+                                                <Building2 className="w-4 h-4" />
+                                            </div>
+                                            <span className="group-hover:text-[#143d30] group-hover:underline">{partner.name}</span>
+                                        </Link>
                                     </td>
                                     <td className="p-5 text-gray-600">{partner.username}</td>
                                     <td className="p-5 text-gray-500">{new Date(partner.createdAt).toLocaleDateString()}</td>
@@ -141,12 +144,22 @@ export default function PartnersPage() {
                                         </span>
                                     </td>
                                     <td className="p-5 text-right">
-                                        <button 
-                                            onClick={() => setEditingPartner(partner)}
-                                            className="p-2 text-gray-500 hover:text-[#143d30] hover:bg-[#E2F898] rounded-lg transition-colors"
-                                        >
-                                            <Edit2 className="w-4 h-4" />
-                                        </button>
+                                        <div className="inline-flex items-center gap-2">
+                                            <Link
+                                                href={`/partners/${partner.id}`}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#143d30] bg-[#E2F898] hover:bg-[#d4ed79] rounded-lg transition-colors shadow-xs"
+                                            >
+                                                <BarChart3 className="w-3.5 h-3.5" />
+                                                <span>Analytics</span>
+                                            </Link>
+                                            <button 
+                                                onClick={() => setEditingPartner(partner)}
+                                                title="Edit Account & Password"
+                                                className="p-2 text-gray-500 hover:text-[#143d30] hover:bg-gray-100 rounded-lg transition-colors"
+                                            >
+                                                <Edit2 className="w-4 h-4" />
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))
@@ -165,7 +178,17 @@ export default function PartnersPage() {
                         >
                             <X className="w-5 h-5" />
                         </button>
-                        <h2 className="text-xl font-bold text-gray-900 mb-6">Edit Partner Account</h2>
+                        <h2 className="text-xl font-bold text-gray-900 mb-2">Edit Partner Account</h2>
+                        <div className="mb-5">
+                            <Link
+                                href={`/partners/${editingPartner.id}`}
+                                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#E2F898] text-[#143d30] hover:bg-[#d4ed79] transition-colors"
+                            >
+                                <BarChart3 className="w-4 h-4" />
+                                <span>Open Showroom Analytics</span>
+                                <ArrowUpRight className="w-3.5 h-3.5" />
+                            </Link>
+                        </div>
                         <form onSubmit={handleUpdate} className="space-y-4">
                             <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-1">Showroom Name</label>

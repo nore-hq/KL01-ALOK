@@ -1,11 +1,11 @@
 'use server';
 
 import { billing } from '@/db/schema';
-import { desc, eq, sql, isNull, and } from 'drizzle-orm';
+import { desc, eq, sql, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { getRequestContext } from '@cloudflare/next-on-pages';
 import { revalidatePath } from 'next/cache';
-import { getAuthSession } from '@/utils/auth';
+import { getAuthSession, isPartnerSession } from '@/utils/auth';
 
 function getEdgeDb() {
     const ctx = getRequestContext();
@@ -15,15 +15,19 @@ function getEdgeDb() {
     return drizzle(dbBinding);
 }
 
-export async function getBills() {
+export async function getBills(targetPartnerId?: string | null) {
     try {
-        const db = getEdgeDb();
         const session = await getAuthSession();
-        const partnerId = session?.partnerId || null;
+        if (!session || isPartnerSession(session)) {
+            return [];
+        }
+
+        const db = getEdgeDb();
+        const partnerId = targetPartnerId || null;
 
         let query = db.select().from(billing);
         if (partnerId) {
-            query = query.where(eq(billing.partnerId, partnerId as string)) as any;
+            query = query.where(eq(billing.partnerId, partnerId)) as any;
         } else {
             query = query.where(isNull(billing.partnerId)) as any;
         }
@@ -36,15 +40,19 @@ export async function getBills() {
     }
 }
 
-export async function getUniqueCustomers() {
+export async function getUniqueCustomers(targetPartnerId?: string | null) {
     try {
-        const db = getEdgeDb();
         const session = await getAuthSession();
-        const partnerId = session?.partnerId || null;
+        if (!session || isPartnerSession(session)) {
+            return [];
+        }
+
+        const db = getEdgeDb();
+        const partnerId = targetPartnerId || null;
 
         let query = db.selectDistinct({ customerName: billing.customerName }).from(billing);
         if (partnerId) {
-            query = query.where(eq(billing.partnerId, partnerId as string)) as any;
+            query = query.where(eq(billing.partnerId, partnerId)) as any;
         } else {
             query = query.where(isNull(billing.partnerId)) as any;
         }
@@ -57,15 +65,19 @@ export async function getUniqueCustomers() {
     }
 }
 
-export async function getUniquePaymentModes() {
+export async function getUniquePaymentModes(targetPartnerId?: string | null) {
     try {
-        const db = getEdgeDb();
         const session = await getAuthSession();
-        const partnerId = session?.partnerId || null;
+        if (!session || isPartnerSession(session)) {
+            return [];
+        }
+
+        const db = getEdgeDb();
+        const partnerId = targetPartnerId || null;
 
         let query = db.selectDistinct({ paymentMode: billing.paymentMode }).from(billing);
         if (partnerId) {
-            query = query.where(eq(billing.partnerId, partnerId as string)) as any;
+            query = query.where(eq(billing.partnerId, partnerId)) as any;
         } else {
             query = query.where(isNull(billing.partnerId)) as any;
         }
@@ -86,16 +98,20 @@ export async function createBill(data: {
     paymentMode: string;
     amount: number;
     date: string;
+    partnerId?: string | null;
 }) {
     try {
-        const db = getEdgeDb();
         const session = await getAuthSession();
-        const partnerId = session?.partnerId || null;
+        if (!session || isPartnerSession(session)) {
+            return { success: false, error: 'Unauthorized: Admin access required.' };
+        }
+
+        const db = getEdgeDb();
+        const partnerId = data.partnerId || null;
         
-        // Get the latest serial number to increment it (per partner if needed, but doing globally or per partner depends. Let's do per partner)
         let latestQuery = db.select({ maxSerial: sql`MAX(serial_number)` }).from(billing);
         if (partnerId) {
-            latestQuery = latestQuery.where(eq(billing.partnerId, partnerId as string)) as any;
+            latestQuery = latestQuery.where(eq(billing.partnerId, partnerId)) as any;
         } else {
             latestQuery = latestQuery.where(isNull(billing.partnerId)) as any;
         }
@@ -115,11 +131,14 @@ export async function createBill(data: {
             amount: data.amount,
             date: data.date,
             createdAt: new Date().toISOString(),
-            partnerId: partnerId as string | null
+            partnerId: partnerId
         }).run();
 
         revalidatePath('/billing');
         revalidatePath('/billing/listing');
+        if (partnerId) {
+            revalidatePath(`/partners/${partnerId}`);
+        }
         return { success: true, serialNumber: nextSerial };
     } catch (err: any) {
         console.error('Failed to create bill:', err);
@@ -129,10 +148,16 @@ export async function createBill(data: {
 
 export async function deleteBill(id: string) {
     try {
+        const session = await getAuthSession();
+        if (!session || isPartnerSession(session)) {
+            return { success: false, error: 'Unauthorized: Admin access required.' };
+        }
+
         const db = getEdgeDb();
         await db.delete(billing).where(eq(billing.id, id)).run();
         revalidatePath('/billing');
         revalidatePath('/billing/listing');
+        revalidatePath('/partners');
         return { success: true };
     } catch (err: any) {
         return { success: false, error: err.message };
@@ -149,10 +174,16 @@ export async function updateBill(id: string, data: Partial<{
     date: string;
 }>) {
     try {
+        const session = await getAuthSession();
+        if (!session || isPartnerSession(session)) {
+            return { success: false, error: 'Unauthorized: Admin access required.' };
+        }
+
         const db = getEdgeDb();
         await db.update(billing).set(data).where(eq(billing.id, id)).run();
         revalidatePath('/billing');
         revalidatePath('/billing/listing');
+        revalidatePath('/partners');
         return { success: true };
     } catch (err: any) {
         return { success: false, error: err.message };

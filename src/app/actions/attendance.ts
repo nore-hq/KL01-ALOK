@@ -3,7 +3,7 @@
 import { attendance, salaryAdvances, employees } from '@/db/schema';
 import { eq, and, isNull } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { getAuthSession } from '@/utils/auth';
+import { getAuthSession, isPartnerSession } from '@/utils/auth';
 import { drizzle } from 'drizzle-orm/d1';
 import { getRequestContext } from '@cloudflare/next-on-pages';
 
@@ -15,15 +15,29 @@ function getEdgeDb() {
     return drizzle(dbBinding);
 }
 
-    export async function getDailyAttendance(dateString: string) {
+async function assertEmployeeAccess(db: ReturnType<typeof drizzle>, employeeId: string, session: any) {
+    if (!session) return { ok: false, error: 'Unauthorized.' };
+    const rows = await db.select().from(employees).where(eq(employees.id, employeeId)).limit(1);
+    const emp = rows[0];
+    if (!emp) return { ok: false, error: 'Employee not found.' };
+    if (isPartnerSession(session) && emp.partnerId !== session.partnerId) {
+        return { ok: false, error: 'Unauthorized.' };
+    }
+    return { ok: true, employee: emp };
+}
+
+    export async function getDailyAttendance(dateString: string, targetPartnerId?: string | null) {
         try {
             const db = getEdgeDb();
             const session = await getAuthSession();
-            const partnerId = session?.partnerId || null;
+            if (!session) return [];
+
+            const isPartner = isPartnerSession(session);
+            const partnerId = isPartner ? (session.partnerId as string) : (targetPartnerId || null);
             
             let staffQuery = db.select().from(employees);
             if (partnerId) {
-                staffQuery = staffQuery.where(and(eq(employees.status, 'ACTIVE'), eq(employees.partnerId, partnerId as string))) as any;
+                staffQuery = staffQuery.where(and(eq(employees.status, 'ACTIVE'), eq(employees.partnerId, partnerId))) as any;
             } else {
                 staffQuery = staffQuery.where(and(eq(employees.status, 'ACTIVE'), isNull(employees.partnerId))) as any;
             }
@@ -37,8 +51,12 @@ function getEdgeDb() {
             const advances = advanceRecords.filter((adv) => adv.employeeId === emp.id);
             const totalAdvanceToday = advances.reduce((sum, item) => sum + item.amount, 0);
 
+            const safeEmployee = isPartner
+                ? (({ dailySalary: _dailySalary, ...rest }) => rest)(emp)
+                : emp;
+
             return {
-                employee: emp,
+                employee: safeEmployee,
                 attendance: record || null,
                 advancePaidToday: totalAdvanceToday,
             };
@@ -52,6 +70,10 @@ function getEdgeDb() {
 export async function saveAttendanceRecord(data: { employeeId: string; date: string; status: 'PRESENT' | 'ABSENT' | 'HALF_DAY' | 'WEEK_OFF'; isLate: boolean; lateDeduction: number; overtimePay: number; notes?: string; }) {
     try {
         const db = getEdgeDb();
+        const session = await getAuthSession();
+        const access = await assertEmployeeAccess(db, data.employeeId, session);
+        if (!access.ok) return { success: false, error: access.error };
+
         const existing = await db.select().from(attendance).where(and(eq(attendance.employeeId, data.employeeId), eq(attendance.date, data.date)));
 
         const ts = new Date().toISOString();
@@ -72,6 +94,10 @@ export async function saveAttendanceRecord(data: { employeeId: string; date: str
 export async function recordSalaryAdvance(data: { employeeId: string; amount: number; datePaid: string; notes?: string; }) {
     try {
         const db = getEdgeDb();
+        const session = await getAuthSession();
+        const access = await assertEmployeeAccess(db, data.employeeId, session);
+        if (!access.ok) return { success: false, error: access.error };
+
         await db.insert(salaryAdvances).values({ id: crypto.randomUUID(), employeeId: data.employeeId, amount: data.amount, datePaid: data.datePaid, notes: data.notes || 'Cash Advance' }).run();
         revalidatePath('/attendance');
         revalidatePath('/attendance-list');
@@ -86,6 +112,10 @@ export async function recordSalaryAdvance(data: { employeeId: string; amount: nu
 export async function updateSalaryAdvance(data: { employeeId: string; datePaid: string; newAmount: number; notes?: string; }) {
     try {
         const db = getEdgeDb();
+        const session = await getAuthSession();
+        const access = await assertEmployeeAccess(db, data.employeeId, session);
+        if (!access.ok) return { success: false, error: access.error };
+
         const existing = await db.select().from(salaryAdvances).where(
             and(
                 eq(salaryAdvances.employeeId, data.employeeId),
@@ -140,6 +170,10 @@ export async function updateSalaryAdvance(data: { employeeId: string; datePaid: 
 export async function deleteSalaryAdvance(data: { employeeId: string; datePaid: string }) {
     try {
         const db = getEdgeDb();
+        const session = await getAuthSession();
+        const access = await assertEmployeeAccess(db, data.employeeId, session);
+        if (!access.ok) return { success: false, error: access.error };
+
         await db.delete(salaryAdvances).where(
             and(
                 eq(salaryAdvances.employeeId, data.employeeId),

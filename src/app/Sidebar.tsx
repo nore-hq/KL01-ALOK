@@ -59,17 +59,23 @@ export default function Sidebar({ session }: { session?: any }) {
 
     const isActive = (path: string) => pathname === path;
 
+    const isPartner = session?.role === 'PARTNER' || Boolean(session?.partnerId);
+
     const navItems = [
         { href: '/', label: 'Overview', icon: Home, active: isActive('/') },
         { href: '/employees', label: 'Staff Roster', icon: Users, active: isActive('/employees') },
         { href: '/attendance', label: 'Attendance', icon: Calendar, active: isActive('/attendance') },
         { href: '/attendance-list', label: 'Attendance List', icon: UserCheck, active: isActive('/attendance-list') },
-        { href: '/salary', label: 'Payroll', icon: Banknote, active: isActive('/salary') },
-        { href: '/billing', label: 'Billing System', icon: Receipt, active: pathname === '/billing' },
-        { href: '/billing/listing', label: 'Bill Listing', icon: FileText, active: pathname === '/billing/listing' },
+        ...(!isPartner
+            ? [
+                { href: '/salary', label: 'Payroll', icon: Banknote, active: isActive('/salary') },
+                { href: '/billing', label: 'Billing System', icon: Receipt, active: pathname === '/billing' },
+                { href: '/billing/listing', label: 'Bill Listing', icon: FileText, active: pathname === '/billing/listing' },
+            ]
+            : []),
     ];
 
-    const canManagePartners = (!session || session.role === 'ADMIN' || session.role === 'MANAGER') && !session?.partnerId;
+    const canManagePartners = (!session || session.role === 'ADMIN' || session.role === 'MANAGER') && !isPartner;
 
     const renderNavContent = () => (
         <>
